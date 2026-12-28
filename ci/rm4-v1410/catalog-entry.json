@@ -1,0 +1,40 @@
+{
+  "id": "broadlink-local",
+  "version": "1.1.0",
+  "kind": "service",
+  "description": "Broadlink RM4 mini telemetry fixture",
+  "image_id": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "image_platform": "linux/amd64",
+  "entrypoint": "/app",
+  "args": [],
+  "env": [
+    "CONNECTOR_SERVICE_IDENTIFIER=broadlink-local",
+    "CONNECTOR_INSTANCE_ID=broadlink-local-1",
+    "THINGSPANEL_BACKEND_URL=http://backend:9999",
+    "TP_MQTT_BROKER=tcp://mosquitto:1883",
+    "BROADLINK_ALLOWED_IPS=172.31.219.240",
+    "BROADLINK_ENABLE_SWITCH_CONTROL=false"
+  ],
+  "health": {
+    "port": 9001,
+    "path": "/health"
+  },
+  "platform": {
+    "binding": "none",
+    "service_identifier": "broadlink-local",
+    "http_port": 9001,
+    "service_plugin": {
+      "name": "broadlink-local",
+      "service_type": 2,
+      "description": "Broadlink RM4 mini telemetry fixture",
+      "config": {
+        "sub_topic_prefix": "plugin/broadlink-local/",
+        "http_address": "{alias}:{http_port}"
+      }
+    },
+    "network_alias": "broadlink-local"
+  },
+  "identity": {
+    "token_env": "TP_PLUGIN_RUNTIME_TOKEN"
+  }
+}
