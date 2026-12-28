@@ -1,0 +1,13 @@
+=== RUN   TestReadAndControl
+--- PASS: TestReadAndControl (0.00s)
+=== RUN   TestInvalidReply
+--- PASS: TestInvalidReply (0.00s)
+=== RUN   TestConfigAndControlGuard
+--- PASS: TestConfigAndControlGuard (0.00s)
+PASS
+ok  	github.com/ThingsPanel/thingspanel-connector-broadlink-local	0.010s
+go vet PASS
+/tmp/tp-broadlink-final-amd64: ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, Go BuildID=o2w44Jtr8DbJC_aBwhC4/8DQCgV8ERR2fXpvyza3O/wDPHqQiToiHMfB_OUQcz/6hfbXwIvamvbO-Eg9hgZ, with debug_info, not stripped
+/tmp/tp-broadlink-final-arm64: ELF 64-bit LSB executable, ARM aarch64, version 1 (SYSV), statically linked, Go BuildID=NLA2sGZZV60hSIZCjZQA/4Gc-i9BIOtlgYGwZDyi0/7BKhOdlRue90w2z21i2P/d78Dma6EPL2Itdi_bvwC, with debug_info, not stripped
+3e163f12d1300b83f4ade88880ccd848c9678249c11701372a93d2f19a326b93  /tmp/tp-broadlink-final-amd64
+0b8ad7aa70ec3c4df398ca66015778aecb52257b4eeaa7d2bcbb98eaf1f008bc  /tmp/tp-broadlink-final-arm64

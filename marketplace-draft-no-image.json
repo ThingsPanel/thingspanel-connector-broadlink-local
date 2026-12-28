@@ -1,0 +1,27 @@
+{
+  "plugin_id": "broadlink-local",
+  "version": "1.0.0",
+  "category": "device",
+  "name": "Broadlink SP3S 本地用电采集",
+  "summary": "仅 SP3S-US/EU，经授权的私有 LAN，采集继电器状态与瞬时功率；控制默认关闭。",
+  "repository_url": "https://github.com/ThingsPanel/thingspanel-connector-broadlink-local",
+  "documentation_url": "https://github.com/ThingsPanel/thingspanel-connector-broadlink-local/blob/main/README.md",
+  "architectures": [
+    "amd64",
+    "arm64"
+  ],
+  "license": "Apache-2.0",
+  "content": {
+    "use_cases": [
+      "局域网插座状态和瞬时功率采集"
+    ],
+    "prerequisites": [
+      "已授权的 SP3S-US/EU 且本地访问已启用",
+      "运维设置 BROADLINK_ALLOWED_IPS 指定私有 IPv4；控制默认关闭。"
+    ],
+    "setup_steps": [
+      "配置设备 IP、已知 MAC、型号与所有者本地访问确认。",
+      "发现并绑定已授权插座，核对实际开关状态和功率 W。"
+    ]
+  }
+}
