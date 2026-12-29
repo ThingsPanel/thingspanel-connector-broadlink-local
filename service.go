@@ -12,6 +12,7 @@ import (
 	"fmt"
 	mqtt "github.com/eclipse/paho.mqtt.golang"
 	sdk "github.com/thingspanel/device-connector-sdk-go"
+	"log/slog"
 	"net"
 	"net/netip"
 	"reflect"
@@ -126,6 +127,9 @@ func (c *serviceClient) exchange(ctx context.Context, cmd uint16, p []byte) ([]b
 	conn.SetDeadline(deadline)
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stop()
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	if _, e = conn.Write(c.packet(cmd, p)); e != nil {
 		return nil, fmt.Errorf("device write failed")
 	}
@@ -219,17 +223,24 @@ func (c *serviceClient) devices(ctx context.Context) ([]remoteDevice, error) {
 }
 
 type handler struct {
-	info      sdk.ConnectorInfo
-	mu        sync.RWMutex
-	wireMu    sync.Mutex
-	bound     map[string]map[string]any // platform device ID -> merged service and device config
-	tokens    map[string]string
-	clients   map[string]mqtt.Client
-	reconcile chan struct{}
+	info              sdk.ConnectorInfo
+	mu                sync.RWMutex
+	wireMu            sync.Mutex
+	bound             map[string]map[string]any // platform device ID -> merged service and device config
+	tokens            map[string]string
+	clients           map[string]mqtt.Client
+	reconcile         chan struct{}
+	controlOwner      *blControlOwner
+	commandSlots      chan struct{}
+	bindingGeneration map[string]uint64
+	bindingLife       map[string]context.Context
+	cancelBinding     map[string]context.CancelFunc
+	generation        uint64
+	controlClient     func(map[string]any) (*serviceClient, error)
 }
 
 func newHandler(info sdk.ConnectorInfo) *handler {
-	return &handler{info: info, bound: map[string]map[string]any{}, tokens: map[string]string{}, clients: map[string]mqtt.Client{}, reconcile: make(chan struct{}, 1)}
+	return &handler{info: info, controlClient: newServiceClient, bound: map[string]map[string]any{}, tokens: map[string]string{}, clients: map[string]mqtt.Client{}, reconcile: make(chan struct{}, 1), commandSlots: make(chan struct{}, 8), bindingGeneration: map[string]uint64{}, bindingLife: map[string]context.Context{}, cancelBinding: map[string]context.CancelFunc{}}
 }
 
 func (h *handler) FormConfig(context.Context) (sdk.FormConfig, error) {
@@ -305,10 +316,20 @@ func (h *handler) ListDevices(ctx context.Context, req sdk.DeviceListRequest) (s
 	return sdk.DeviceListResponse{Total: len(list), List: list[start:end]}, nil
 }
 
+// Called under h.mu. Revoke previous command lifetime before the binding changes.
+func (h *handler) renewBinding(id string) {
+	if cancel := h.cancelBinding[id]; cancel != nil {
+		cancel()
+	}
+	h.generation++
+	h.bindingGeneration[id] = h.generation
+	h.bindingLife[id], h.cancelBinding[id] = context.WithCancel(context.Background())
+}
 func (h *handler) OnDeviceAdd(_ context.Context, req sdk.DeviceAddRequest) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.tokens[req.DeviceID] != req.AccessToken {
+	if h.bindingLife[req.DeviceID] == nil || h.tokens[req.DeviceID] != req.AccessToken || !sameConfig(h.bound[req.DeviceID], req.DeviceConfig) {
+		h.renewBinding(req.DeviceID)
 		if client := h.clients[req.DeviceID]; client != nil {
 			client.Disconnect(250)
 		}
@@ -321,12 +342,25 @@ func (h *handler) OnDeviceAdd(_ context.Context, req sdk.DeviceAddRequest) error
 func (h *handler) OnConfigUpdate(_ context.Context, req sdk.ConfigUpdateRequest) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if !sameConfig(h.bound[req.DeviceID], req.DeviceConfig) {
+		h.renewBinding(req.DeviceID)
+		if c := h.clients[req.DeviceID]; c != nil {
+			c.Disconnect(250)
+		}
+		delete(h.clients, req.DeviceID)
+	}
 	h.bound[req.DeviceID] = clone(req.DeviceConfig)
 	return nil
 }
 func (h *handler) OnDeviceDelete(_ context.Context, req sdk.DeviceDeleteRequest) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if cancel := h.cancelBinding[req.DeviceID]; cancel != nil {
+		cancel()
+	}
+	delete(h.cancelBinding, req.DeviceID)
+	delete(h.bindingLife, req.DeviceID)
+	delete(h.bindingGeneration, req.DeviceID)
 	delete(h.bound, req.DeviceID)
 	delete(h.tokens, req.DeviceID)
 	if c := h.clients[req.DeviceID]; c != nil {
@@ -381,6 +415,9 @@ func (h *handler) runTelemetry(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			h.mu.Lock()
+			for _, cancel := range h.cancelBinding {
+				cancel()
+			}
 			for _, c := range h.clients {
 				c.Disconnect(250)
 			}
@@ -474,53 +511,42 @@ func (h *handler) mqttClient(deviceID, token string) mqtt.Client {
 		delete(h.clients, deviceID)
 	}
 	opts := mqtt.NewClientOptions().AddBroker(h.info.MQTTBroker).SetClientID("svc-" + deviceID).SetUsername(token).SetConnectTimeout(5 * time.Second).SetAutoReconnect(false)
+	if pass, ok := h.bound[deviceID]["_tp_password"].(string); ok && pass != "" {
+		opts.SetPassword(pass)
+	}
 	c := mqtt.NewClient(opts)
 	t := c.Connect()
 	if !t.WaitTimeout(6*time.Second) || t.Error() != nil {
 		return nil
 	}
 	h.clients[deviceID] = c
+	if cfg := h.bound[deviceID]; h.controlOwner.eligible(cfg) && h.controlOwner.authorizedBinding(deviceID, cfg) && blCommandNumber.MatchString(value(cfg, "device_number")) {
+		gen := h.bindingGeneration[deviceID]
+		topic := "plugin/broadlink-local/devices/command/" + value(cfg, "device_number") + "/+"
+		sub := c.Subscribe(topic, 1, func(client mqtt.Client, m mqtt.Message) {
+			if m.Retained() || len(m.Payload()) > 4096 {
+				return
+			}
+			select {
+			case h.commandSlots <- struct{}{}:
+				body, topic := append([]byte(nil), m.Payload()...), m.Topic()
+				go func() {
+					defer func() { <-h.commandSlots }()
+					h.receiveBLCommand(client, deviceID, gen, topic, body, false)
+				}()
+			default:
+			}
+		})
+		if !sub.WaitTimeout(5*time.Second) || sub.Error() != nil {
+			slog.Warn("Broadlink command subscription unavailable; telemetry stays enabled")
+		}
+	}
 	return c
 }
 
-// OnCommand only permits explicit Boolean on/off against a bound owner-authorized socket;
-// read back switch state before acknowledging. No generic raw packets or lock management.
-func (h *handler) OnCommand(ctx context.Context, req sdk.CommandRequest) (sdk.CommandResponse, error) {
-	if len(req.Command) != 1 {
-		return sdk.CommandResponse{}, fmt.Errorf("only on boolean is supported")
-	}
-	on, ok := req.Command["on"].(bool)
-	if !ok {
-		return sdk.CommandResponse{}, fmt.Errorf("only on boolean is supported")
-	}
-	h.wireMu.Lock()
-	defer h.wireMu.Unlock()
-	h.mu.RLock()
-	defer h.mu.RUnlock()
-	cfg, ok := h.bound[req.DeviceID]
-	if !ok || h.tokens[req.DeviceID] == "" {
-		return sdk.CommandResponse{}, fmt.Errorf("device not bound")
-	}
-	if allow, _ := cfg["allow_switch_control"].(bool); !allow || getenv("BROADLINK_ENABLE_SWITCH_CONTROL") != "true" {
-		return sdk.CommandResponse{}, fmt.Errorf("control disabled")
-	}
-	c, e := newServiceClient(cfg)
-	if e != nil {
-		return sdk.CommandResponse{}, e
-	}
-	if c.devtype == rm4MiniType {
-		return sdk.CommandResponse{}, fmt.Errorf("IR command dispatch unavailable before trusted platform owner contract")
-	}
-	if hex.EncodeToString(c.mac) != value(cfg, "remote_id") {
-		return sdk.CommandResponse{}, fmt.Errorf("bound identity mismatch")
-	}
-	if e = c.auth(ctx); e != nil {
-		return sdk.CommandResponse{}, e
-	}
-	if e = c.setPower(ctx, on); e != nil {
-		return sdk.CommandResponse{}, e
-	}
-	return sdk.CommandResponse{OK: true, Message: "switch state verified"}, nil
+// HTTP SDK commands never execute: only the authenticated owner claim path writes.
+func (h *handler) OnCommand(_ context.Context, _ sdk.CommandRequest) (sdk.CommandResponse, error) {
+	return sdk.CommandResponse{}, fmt.Errorf("managed owner command required")
 }
 func (c *serviceClient) setPower(ctx context.Context, on bool) error {
 	p := make([]byte, 16)

@@ -1,0 +1,29 @@
+name: SP3S managed switch review (no publication)
+on:
+  push:
+    branches: [review/sp3s-managed-control-20261229]
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.12'
+      - name: Verify real protocol and owner fixture
+        run: |
+          go mod verify
+          go test -race -count=1 -v ./...
+          go vet ./...
+      - name: Dual architecture static build (no upload)
+        run: |
+          mkdir -p "$RUNNER_TEMP/connector-review"
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -o "$RUNNER_TEMP/connector-review/app-$arch" .
+            file "$RUNNER_TEMP/connector-review/app-$arch"
+          done
