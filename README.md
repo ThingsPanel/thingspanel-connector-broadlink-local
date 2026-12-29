@@ -1,16 +1,20 @@
-# Broadlink SP3S Local（1.0.0）
-专用于经过设备所有者授权、启用本地访问的 SP3S-US (0x9479) / SP3S-EU (0x947A) 智能插座。Go 原生 UDP 80，按 MIT Python Broadlink 730853e5faf2cf979596662faf9def2b1f8fee6d 的开源协议事实实现握手、开关状态和瞬时功率 W；不把 W 误作 kWh。非全系列设备。网络仅私有数字 IPv4；由运营设置 BROADLINK_ALLOWED_IPS 精确目标；凭证只填写被授权设备 MAC、型号、IP 和 owner-enabled 布尔确认。采用厂商旧协议的公共初始 AES-CBC 密钥而非强认证；拒绝锁定设备错误，无解锁、广播扫描、默认绕过、IR/RF 操作；不应暴露公网或多租户共享网络。设备实物未验；1.0.0 已正式上架。
+# Broadlink Local 1.1.0 （SP3S 与 RM4 mini 温湿度遥测）
 
-控制仅限明确启用 allow_switch_control 后，向已绑定设备发出 ThingsPanel HTTP command {"on":true/false}，发出写操作后读取状态核验才报告成功。不支持任意报文或危险负载；默认关闭控制，勿用于医疗、生命安全、安防、能源调度等关键设备。普通负载现场由操作方核对安全。
+此版本保留 SP3S-US (0x9479) / SP3S-EU (0x947A) 已有设备编号、开关状态与瞬时功率 W 采集，新增 RM4 mini 的硬件型号 0x51DA 配原厂温湿度传感器线，采集 temperature_c（°C）、humidity_pct（%）。不支持其它 RM4 型号、红外/射频控制、学习或广播扫描。采用厂商旧 UDP/80 AES-CBC 协议（公共初始密钥，不是强认证）；仅在获得设备所有者授权的隔离私有局域网使用，不暴露公网或共享不可信网络。
 
-下行默认在进程级也关闭（BROADLINK_ENABLE_SWITCH_CONTROL=false），运营需同时开启此开关及接入点的 allow_switch_control。SDK v1.1.0 HTTP command 回调本身未校验来访身份，因此必须由部署方使用仅后端可达的私有网络和经过验证的平台 ACL/认证网关，生产验收前不得开启控制；没有真实平台验证不能承诺命令路由或多租户安全。
+## 配置与升级
+- 设备接入点：address（明确授权的私有 IPv4）、mac（12位十六进制）、model、local_access_authorized=true。原 SP3S 用户不用新增字段；RM4-mini-51DA 用户须实际安装原厂温湿度传感器线，并确认 rm4_sensor_cable_installed=true。
+- 运营方设置 BROADLINK_ALLOWED_IPS 为精确 IP 的逗号分隔列表；两个不同设备用各自授权地址、MAC、型号和独立接入点。
+- 下行默认关闭 BROADLINK_ENABLE_SWITCH_CONTROL=false。现有 SP3S 可选 HTTP 回调保留源兼容性，但 SDK 1.1.0 回调自身不验证调用者，正式授权链未获验证，应保持关闭。RM4 不提供任何可调用控制。红外网关发射回执不代表目标电器状态。详见 [授权边界](docs/OWNER-CONTROL-BOUNDARY.md)。
+- 设备字段为只读：SP3S on/ power_w；RM4 temperature_c/humidity_pct。详见 [安装、配置、升级与排查指南](docs/RM4-TELEMETRY-1.1.0.md)。
 
-## 协议及平台映射
-- 设备 ID：已知 MAC 12 hex；发现外部编号为稳定 SHA256 前缀。
-- 遥测 on：SP3S check_power 0x6A/01 的状态字节；power_w：SP3S get_energy BCD 0x6A/08 返回字节 7,6,5 逆序 /100，单位 W。
-- 下行 on：0x6A/02 布尔值 0/1，随后独立状态读取验证；收到协议错误、超时、读回不匹配时失败，无自动写重试。
-- 上游来源：https://github.com/mjg59/python-broadlink/tree/730853e5faf2cf979596662faf9def2b1f8fee6d （device.py、switch.py、__init__.py）。本地模拟不代表真机抓包；额外响应头严格校验可能需真机兼容性复验。
-- 运行 tests: go test -buildvcs=false -v ./...；go vet -buildvcs=false ./...。部署需按 Kit publish-and-install 生成真实双架构镜像并签名，example catalog 的空摘要不可发布。
+## 镜像、源码与真实验收
+镜像精确摘要：ghcr.io/thingspanel/thingspanel-connector-broadlink-local@sha256:11b3190a0d5c06fc7790c905c4a04ce065fbc98fec1871ef7487bccad829fcb0
+构建源提交 b9d5629a56485f6e8827e34c68d51ea73efb4648，[双架构 CI](https://github.com/ThingsPanel/thingspanel-connector-broadlink-local/actions/runs/52410249359)通过；原 1.0.0 镜像标签、摘要未改动。此文档与后续验收脚本没有改动镜像运行源。安装依赖运营方正式可信目录，不将 README 或示例目录当签名目录。
+- [原版 CE 1.4.10 fresh RM4 / exact SP3S 1.0.0→1.1.0 upgrade](https://github.com/ThingsPanel/thingspanel-connector-broadlink-local/actions/runs/52411095870)：实际 Agent 安装、旧实例ID/配置/绑定/历史保留，新增值正常，独立 RM4 绑定及温湿度历史通过。
+- [真实 mixed-site 两独立设备联合验收](https://github.com/ThingsPanel/thingspanel-connector-broadlink-local/actions/runs/52412442964)：双 IP 授权配置在升级前后明确保持；两个不同型号及独立接入点同时绑定、分别历史和新值通过，解绑正常。
+- 所有平台运行均 AMD64隔离模拟环境；ARM64镜像构建与摘要检查通过，未验 ARM64运行、实物或 IR/RF控制。源码已验证、资源中心正式发布由维护方审批执行。
 
-## Published 1.0.0 acceptance
-[Stock ThingsPanel CE 1.4.10 acceptance, run 52307594751](https://github.com/ThingsPanel/thingspanel-connector-broadlink-local/actions/runs/52307594751): exact published OCI image on Linux/amd64, official unmodified Agent with an isolated test-signed catalog, binding, actual tenant API current/history/online, unbind. Synthetic device/broker only; no physical-device testing or command operation in this acceptance. The arm64 image was built/verified, not run here. Existing version and registry digest unchanged.
+协议参考：[MIT Python Broadlink 730853e5](https://github.com/mjg59/python-broadlink/tree/730853e5faf2cf979596662faf9def2b1f8fee6d)。Go 测试：go test -race -count=1 ./...; go vet ./...。许可证及上游声明见 NOTICE 与 licenses/。
+
+示例目录为 ARM64 classic config ID，未签名；AMD64 config ID sha256:96dd7ee64abc36714cb0eec87889511801a63276f490b7f267902c4abb49c7e9；容器仓库的 multiarch index 不是本地镜像ID。正式目录仍由可信维护方生成。

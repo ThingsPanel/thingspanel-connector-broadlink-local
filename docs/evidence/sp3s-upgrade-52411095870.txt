@@ -1,0 +1,104 @@
+Broadlink SP3S real platform acceptance: Linux x86_64 GitHub-hosted Docker Engine, no registry/market publication, synthetic fixtures only
+Exact published Broadlink SP3S 1.0.0 to 1.1.0 existing binding upgrade acceptance
+installer v1.4.10 commit a2c8b50b8caea78b704056494ee2a0445151c03b (frontend 1.4.10; backend/encore/broker 1.4.9)
+START fetch-official-release
+PASS fetch-official-release
+PASS pinned release tag/commit a2c8b50b8caea78b704056494ee2a0445151c03b
+START prepare-isolated-stack
+PASS prepare-isolated-stack
+START native-prepare
+PASS native-prepare
+PASS Compose isolation (loopback only; private DB/Redis/network)
+PASS native Linux private file ownership (broker 1883:1883; root-only notification identities)
+START pull-official-images
+PASS pull-official-images
+START native-bootstrap
+PASS native-bootstrap
+START start-official-stack
+PASS start-official-stack
+START verify-official-platform
+PASS verify-official-platform
+PASS actual platform Web/native APIs, scheduler, notification authentication, backend API v1.4.9
+START official-signed-catalog
+PASS official-signed-catalog
+START official-agent-download
+PASS official-agent-download
+PASS official unmodified linux/amd64 Agent SHA256 baf9c6f92c012e97fe4797d029ffd16b3484ccbbcb097ff580699ccd08473656 (release plugin-connectors-v1.0.2; architecture-specific binary, no embedded VCS revision)
+START pull-exact-public-image
+PASS pull-exact-public-image
+PASS exact public index ghcr.io/thingspanel/thingspanel-connector-broadlink-local@sha256:11b3190a0d5c06fc7790c905c4a04ce065fbc98fec1871ef7487bccad829fcb0 and image config sha256:96dd7ee64abc36714cb0eec87889511801a63276f490b7f267902c4abb49c7e9
+START pull-old-public-image
+PASS pull-old-public-image
+PASS exact prior 1.0.0 index ghcr.io/thingspanel/thingspanel-connector-broadlink-local@sha256:79f6e810c82dbc66ba2736acdd80014b6015d1845438d2e0336ef89a086ec457 and image config sha256:a6e784880c5d3c55545706b1f9d39db7fdcb95b52b7c8db4835abeb7b3de5f9d
+PASS image sha256:a6e784880c5d3c55545706b1f9d39db7fdcb95b52b7c8db4835abeb7b3de5f9d linux/amd64; no labels/volumes/onbuild
+START lab-signing-key
+PASS lab-signing-key
+START lab-public-root
+PASS lab-public-root
+START lab-sign-catalog
+PASS lab-sign-catalog
+START lab-verify-catalog
+PASS lab-verify-catalog
+START build-simulator
+PASS build-simulator
+START start-simulator
+PASS start-simulator
+START start-official-agent
+PASS start-official-agent
+actual installation API state {'id': 'eaa1e7b7-6a6f-42fd-81c5-b9a16db7d79e', 'plugin_id': 'broadlink-local', 'state': 'installing', 'desired': 'enabled', 'health': '', 'version': '1.0.0', 'generation': 0, 'op_step': '', 'error_code': ''}
+actual installation API state {'id': 'eaa1e7b7-6a6f-42fd-81c5-b9a16db7d79e', 'plugin_id': 'broadlink-local', 'state': 'enabled', 'desired': 'enabled', 'health': 'ok', 'version': '1.0.0', 'generation': 1, 'op_step': '', 'error_code': ''}
+Agent activation ledger {'generation': 1, 'start_intent': True, 'started': True, 'stop_intent': False, 'revoked': False}
+Docker same ID True running True started_at 2026-12-28T23:50:04.283623521Z exit_code 0
+Docker root filesystem read-only True tmpfs path count 0 mount count 0
+P001 direct container health True
+PASS official API install state enabled; not merely a health probe
+START running-exact-public-image
+PASS running-exact-public-image
+PASS official Agent activated container uses exact public prior image config sha256:a6e784880c5d3c55545706b1f9d39db7fdcb95b52b7c8db4835abeb7b3de5f9d
+START actual-tenant-discovery-bind
+PASS actual-tenant-discovery-bind
+START refresh-broker-scope
+PASS refresh-broker-scope
+START capture-existing-1-0-0-binding
+PASS capture-existing-1-0-0-binding
+PASS 1.0.0 bound device and exact historical samples captured
+START sign-updated-catalog
+PASS sign-updated-catalog
+START verify-updated-catalog
+PASS verify-updated-catalog
+START restart-agent-catalog
+PASS restart-agent-catalog
+START apply-1-1-0-config
+PASS apply-1-1-0-config
+START verify-exact-new-image
+PASS verify-exact-new-image
+START refresh-upgraded-broker-scope
+PASS refresh-upgraded-broker-scope
+START change-fixture-measurement
+PASS change-fixture-measurement
+START verify-old-history-and-fresh-new-telemetry
+PASS verify-old-history-and-fresh-new-telemetry
+START unbind-old-device
+PASS unbind-old-device
+PASS exact published 1.0.0 to 1.1.0 stock CE upgrade; same install ID, higher generation, unchanged device/old voucher, old history, fresh changed value and online status, unbind; synthetic
+automation-scheduler running healthy
+backend running healthy
+broker-owner running healthy
+encore-api running 
+frontend running 
+mosquitto running 
+notification-aliyunsms running 
+notification-aliyunvoice running 
+notification-core running 
+notification-dingtalk running 
+notification-gateway running 
+notification-manager running 
+notification-smtp running 
+notification-unipush running 
+notification-webhook running 
+notification-wecom running 
+postgres running healthy
+redis running healthy
+thingsvis-server running healthy
+thingsvis-studio running healthy
+

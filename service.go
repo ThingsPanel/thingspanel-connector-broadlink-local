@@ -59,8 +59,13 @@ func newServiceClient(cfg map[string]any) (*serviceClient, error) {
 	if e != nil || len(mac) != 6 {
 		return nil, fmt.Errorf("invalid MAC")
 	}
-	models := map[string]uint16{"SP3S-US": 0x9479, "SP3S-EU": 0x947a}
+	models := map[string]uint16{"SP3S-US": 0x9479, "SP3S-EU": 0x947a, "RM4-mini-51DA": rm4MiniType}
 	devtype := models[value(cfg, "model")]
+	if devtype == rm4MiniType {
+		if installed, _ := cfg["rm4_sensor_cable_installed"].(bool); !installed {
+			return nil, fmt.Errorf("RM4 mini sensor cable confirmation required")
+		}
+	}
 	if devtype == 0 {
 		return nil, fmt.Errorf("unsupported model")
 	}
@@ -194,6 +199,9 @@ func (c *serviceClient) devices(ctx context.Context) ([]remoteDevice, error) {
 	if e := c.auth(ctx); e != nil {
 		return nil, e
 	}
+	if c.devtype == rm4MiniType {
+		return c.rm4Sensors(ctx)
+	}
 	on, e := c.state(ctx)
 	if e != nil {
 		return nil, e
@@ -225,12 +233,13 @@ func newHandler(info sdk.ConnectorInfo) *handler {
 }
 
 func (h *handler) FormConfig(context.Context) (sdk.FormConfig, error) {
-	return sdk.FormConfig{Schema: map[string]any{"type": "object", "title": "Broadlink SP3S 本地接入", "properties": map[string]any{
-		"address":                 map[string]any{"type": "string", "title": "授权设备 IPv4"},
-		"mac":                     map[string]any{"type": "string", "title": "授权设备 MAC（12位十六进制）"},
-		"model":                   map[string]any{"type": "string", "title": "型号", "enum": []string{"SP3S-US", "SP3S-EU"}},
-		"allow_switch_control":    map[string]any{"type": "boolean", "title": "启用授权普通负载开关控制（默认关闭）"},
-		"local_access_authorized": map[string]any{"type": "boolean", "title": "已由设备所有者启用本地访问"},
+	return sdk.FormConfig{Schema: map[string]any{"type": "object", "title": "Broadlink SP3S / RM4 mini 本地接入", "properties": map[string]any{
+		"address":                    map[string]any{"type": "string", "title": "授权设备 IPv4"},
+		"mac":                        map[string]any{"type": "string", "title": "授权设备 MAC（12位十六进制）"},
+		"model":                      map[string]any{"type": "string", "title": "型号", "enum": []string{"SP3S-US", "SP3S-EU", "RM4-mini-51DA"}},
+		"rm4_sensor_cable_installed": map[string]any{"type": "boolean", "title": "RM4 mini 已安装温湿度传感线（仅 RM4 必须）"},
+		"allow_switch_control":       map[string]any{"type": "boolean", "title": "启用授权普通负载开关控制（默认关闭）"},
+		"local_access_authorized":    map[string]any{"type": "boolean", "title": "已由设备所有者启用本地访问"},
 	}, "required": []string{"address", "mac", "model", "local_access_authorized"}}}, nil
 }
 
@@ -269,7 +278,7 @@ func (h *handler) ListDevices(ctx context.Context, req sdk.DeviceListRequest) (s
 			continue
 		}
 		externalNumber := deviceNumber(d.ID)
-		list = append(list, sdk.DiscoveredDevice{DeviceName: d.Name, DeviceNumber: externalNumber, Description: "Broadlink SP3S (" + d.Type + ")", ProtocolConfig: marshal(map[string]any{"remote_id": d.ID, "metric": d.Type, "device_number": externalNumber}), AdditionalInfo: marshal(map[string]any{"unit": d.Unit, "value": d.Value})})
+		list = append(list, sdk.DiscoveredDevice{DeviceName: d.Name, DeviceNumber: externalNumber, Description: "Broadlink (" + d.Type + ")", ProtocolConfig: marshal(map[string]any{"remote_id": d.ID, "metric": d.Type, "device_number": externalNumber}), AdditionalInfo: marshal(map[string]any{"unit": d.Unit, "value": d.Value})})
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].DeviceNumber < list[j].DeviceNumber })
 	page, size := req.Page, req.PageSize
@@ -498,6 +507,9 @@ func (h *handler) OnCommand(ctx context.Context, req sdk.CommandRequest) (sdk.Co
 	c, e := newServiceClient(cfg)
 	if e != nil {
 		return sdk.CommandResponse{}, e
+	}
+	if c.devtype == rm4MiniType {
+		return sdk.CommandResponse{}, fmt.Errorf("IR command dispatch unavailable before trusted platform owner contract")
 	}
 	if hex.EncodeToString(c.mac) != value(cfg, "remote_id") {
 		return sdk.CommandResponse{}, fmt.Errorf("bound identity mismatch")

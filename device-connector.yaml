@@ -2,11 +2,11 @@ apiVersion: device-connector/v1alpha1
 kind: DeviceConnectorManifest
 metadata:
   name: broadlink-local
-  displayName: "Broadlink SP3S 局域网电量与开关"
+  displayName: "Broadlink SP3S 与 RM4 mini 局域网遥测"
   connectorKey: broadlink-local
-  version: "1.0.0"
+  version: "1.1.0"
 spec:
-  image: ghcr.io/thingspanel/thingspanel-connector-broadlink-local:v1.0.0
+  image: ghcr.io/thingspanel/thingspanel-connector-broadlink-local@sha256:11b3190a0d5c06fc7790c905c4a04ce065fbc98fec1871ef7487bccad829fcb0
   httpPort: 9001
   healthCheckPath: /health
   mqttTopicPrefix: "plugin/broadlink-local/"
