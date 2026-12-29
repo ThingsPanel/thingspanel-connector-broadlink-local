@@ -1,0 +1,28 @@
+name: Verify only replacement Broadlink 1.1.0 archives (no release)
+on:
+  workflow_dispatch:
+  push:
+    branches: [test/installer-rm4-archive-import-20261229]
+    paths: ['.github/workflows/verify-installer-rm4-import.yml']
+permissions:
+  contents: read
+jobs:
+  import:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify reconstruction and actual image imports
+        run: |
+          command -v dockerd docker containerd ctr python3
+          bash -n ci/installer-rm4-import/run-import.sh
+          bash ci/installer-rm4-import/run-import.sh
+      - name: Evidence (sanitized)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: installer-rm4-import-${{ github.run_id }}
+          path: ci/installer-rm4-import/import-evidence.txt
+          if-no-files-found: error
