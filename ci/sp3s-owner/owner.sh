@@ -27,7 +27,7 @@ import subprocess,re
 # Classify only fixed error categories. Do not echo log lines or payloads.
 for service in ('broker-owner','notification-core','notification-smtp','notification-gateway','encore-api','backend','mosquitto','thingsvis-studio'):
  p=subprocess.run(['docker','compose','logs','--no-color','--tail','100',service],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,timeout=12)
- for category,pattern in [('file-permission-denied',r'permission denied|operation not permitted'),('file-missing',r'no such file or directory'),('db-auth-failure',r'password authentication failed'),('connection-refused',r'connection refused'),('tls-error',r'x509:|tls:')]:
+ for category,pattern in [('file-permission-denied',r'permission denied|operation not permitted'),('file-missing',r'no such file or directory'),('db-auth-failure',r'password authentication failed'),('connection-refused',r'connection refused'),('tls-error',r'x509:|tls:'),('dictionary-config-invalid',r'dictionary configuration is invalid'),('dictionary-schema',r'dictionary schema adoption is not ready'),('auth-privacy',r'auth_privacy_profile_invalid'),('auth-config',r'auth_config_file_unavailable|auth_config_json_invalid'),('auth-origin',r'auth_session_or_origin_config_invalid'),('service-init',r'failed to initialize service|unable to initialize service'),('runtime-config',r'missing .*database|database.*not configured|invalid infra config')]:
   if re.search(pattern,p.stdout,re.I): print(f'DIAG {service} {category}')
 PYDIAG
       ) 2>/dev/null >> "$E" || true
@@ -104,7 +104,26 @@ p.write_text(s.replace(old,'  backend:\n    image: '+sys.argv[1],1))
 PYCAND
   note 'PASS candidate backend image selected (not a stock CE control test)'
 fi
+if [[ -n "${TP819_NATIVE_AUTH_IMAGE:-}" ]]; then
+  STAGE=native-auth-owner-profile
+  set +e
+  python3 "$CI/native_auth_profile.py" "$TP819_NATIVE_AUTH_IMAGE" > "$BASE/private/native-auth-owner-profile.log" 2>&1
+  rc=$?
+  set -e
+  python3 - "$BASE/private/native-auth-owner-profile.log" <<'PYDIAG' >> "$E"
+import pathlib,re,sys
+for line in pathlib.Path(sys.argv[1]).read_text(errors='replace').splitlines():
+ m=re.fullmatch(r'  File "[^"\n]*/native_auth_profile\.py", line ([0-9]+), in <module>',line)
+ if m: print('Native auth fixture line',m.group(1))
+ elif re.fullmatch(r'[a-zA-Z_][a-zA-Z0-9_.]*(?:Error|Exception)(?::.*)?',line):print('Native auth exception',line.split(':',1)[0])
+PYDIAG
+  if ((rc)); then exit "$rc"; fi
+  note 'PASS native-auth-owner-profile'
+fi
 step native-bootstrap python3 config/native/prepare.py --bootstrap
+if [[ -n "${TP819_NATIVE_AUTH_IMAGE:-}" ]]; then
+  step native-profile-after-bootstrap python3 "$CI/native_auth_post_bootstrap.py"
+fi
 if [[ "${TP819_COMMAND_CONTROL_GATE:-0}" == 1 ]]; then
   STAGE=owner-schema
   docker compose exec -T postgres psql -U postgres -d ThingsPanel -Atqc "SELECT to_regclass('public.broker_plugin_command_executions') IS NOT NULL" | grep -qx t
