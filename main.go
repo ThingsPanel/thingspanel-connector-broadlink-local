@@ -18,6 +18,15 @@ func main() {
 	}
 	h := newHandler(info)
 	server := sdk.NewServer(info, h)
+	// Review-only managed switch; absence of the owner API never grants a write.
+	if info.BackendURL != "" && info.RuntimeToken != "" && os.Getenv("BROADLINK_ENABLE_SWITCH_CONTROL") == "true" {
+		owner, err := newBLControlOwner(server.Platform(), os.Getenv("BROADLINK_CONTROL_BINDINGS"))
+		if err != nil {
+			slog.Warn("Broadlink managed switch disabled: invalid operator bindings")
+		} else {
+			h.controlOwner = owner
+		}
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	go h.runTelemetry(ctx)
