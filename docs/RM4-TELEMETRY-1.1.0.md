@@ -1,7 +1,7 @@
-# Broadlink 1.1.0 telemetry-only release candidate guide
+# Broadlink 1.1.0 telemetry release guide
  
 - Supported: SP3S-US/EU relay state and instantaneous power W (existing); RM4 mini hardware model 0x51DA paired with original temperature/humidity sensor cable (new). Not an IR/RF control release. No broadlink automatic LAN scan, no unlock or key recovery. Proprietary local legacy AES protocol has a public initial key, not strong authentication. Use only authorized local private network, do not open to public Internet.
-- Actual image (candidate): ghcr.io/thingspanel/thingspanel-connector-broadlink-local@sha256:11b3190a0d5c06fc7790c905c4a04ce065fbc98fec1871ef7487bccad829fcb0, built by run52410249359, original 1.0.0 registry digest unchanged. Release pending final maintainer review.
+- Exact verified image: ghcr.io/thingspanel/thingspanel-connector-broadlink-local@sha256:11b3190a0d5c06fc7790c905c4a04ce065fbc98fec1871ef7487bccad829fcb0, built by run52410249359, original 1.0.0 registry digest unchanged. Resource center publication is performed separately by the maintainer.
 
 ## Install and configuration
  
@@ -17,6 +17,7 @@
 - No samples: inspect platform link status and connector health, confirm access point fields and physical hardware. Synthetic tests are not hardware compatibility guarantees.
 - IR/RF control: not supported in this version; internal fixture work is not public command API. Transmitter acknowledgment cannot establish target appliance state. See docs/OWNER-CONTROL-BOUNDARY.md.
 - Test evidence: exact published 1.0.0→candidate 1.1.0 stock CE upgrade preserved original installation ID/access voucher/device ID/history and captured new 56.78W value; fresh RM4 exact same candidate actual stock install, discovery/binding/temperature/humidity/history/online/unbind passed. https://github.com/ThingsPanel/thingspanel-connector-broadlink-local/actions/runs/52411095870 .
-- Candidate both architectures built; runtime tests on AMD64 synthetic only; no physical hardware, ARM runtime or IR control acceptance.
+- - Mixed-site exact update preserved explicit dual allowlist, old SP3S device/installation/voucher/history and new independent RM4 binding; both separate history/fresh samples and unbind passed: https://github.com/ThingsPanel/thingspanel-connector-broadlink-local/actions/runs/52412442964.
+- Both architectures built; runtime tests on AMD64 synthetic only; no physical hardware, ARM runtime or IR control acceptance.
  
 Protocol reference: https://github.com/mjg59/python-broadlink/tree/730853e5faf2cf979596662faf9def2b1f8fee6d (MIT; separate NOTICE). 

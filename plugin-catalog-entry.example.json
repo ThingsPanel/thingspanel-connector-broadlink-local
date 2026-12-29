@@ -1,9 +1,9 @@
 {
   "id": "broadlink-local",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "kind": "service",
-  "description": "Broadlink SP3S local energy and switch state",
-  "image_id": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "description": "Broadlink SP3S and RM4 mini sensor cable telemetry",
+  "image_id": "sha256:34b0edb3684ddda98a4e498fdb3cfb11e601931f7f50d8dbb6e48e2bb52a340c",
   "image_platform": "linux/arm64",
   "entrypoint": "/app",
   "args": [],
@@ -11,7 +11,8 @@
     "CONNECTOR_SERVICE_IDENTIFIER=broadlink-local",
     "CONNECTOR_INSTANCE_ID=broadlink-local-1",
     "THINGSPANEL_BACKEND_URL=http://backend:9999",
-    "TP_MQTT_BROKER=tcp://mosquitto:1883"
+    "TP_MQTT_BROKER=tcp://mosquitto:1883",
+    "BROADLINK_ENABLE_SWITCH_CONTROL=false"
   ],
   "health": {
     "port": 9001,
@@ -24,7 +25,7 @@
     "service_plugin": {
       "name": "broadlink-local",
       "service_type": 2,
-      "description": "Broadlink SP3S local energy and switch state",
+      "description": "Broadlink SP3S and RM4 mini sensor cable telemetry",
       "config": {
         "sub_topic_prefix": "plugin/broadlink-local/",
         "http_address": "{alias}:{http_port}"
@@ -33,5 +34,13 @@
   },
   "identity": {
     "token_env": "TP_PLUGIN_RUNTIME_TOKEN"
+  },
+  "env_user": {
+    "BROADLINK_ALLOWED_IPS": {
+      "description": "Operator owner-approved private IPv4 addresses, comma separated. Explicit list only.",
+      "required": true,
+      "secret": false,
+      "pattern": "(?:10\\.(?:0|[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5])\\.(?:0|[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5])\\.(?:0|[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5])|172\\.(?:1[6-9]|2[0-9]|3[01])\\.(?:0|[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5])\\.(?:0|[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5])|192\\.168\\.(?:0|[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5])\\.(?:0|[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5]))(?: *, *(?:10\\.(?:0|[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5])\\.(?:0|[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5])\\.(?:0|[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5])|172\\.(?:1[6-9]|2[0-9]|3[01])\\.(?:0|[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5])\\.(?:0|[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5])|192\\.168\\.(?:0|[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5])\\.(?:0|[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5])))*"
+    }
   }
 }
